@@ -78,7 +78,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </main>
 <script>
 (()=>{if(location.protocol==='file:'){window.claude={use:async()=>null};return}const id=Math.random().toString(36).slice(2,10);let state=null,sent='',last=0;
-const room={presence(p){state=p;return Promise.resolve()},onPeers(fn){new EventSource('events?id='+id).onmessage=e=>fn({peers:JSON.parse(e.data).map(q=>({sameTab:q.id===id,presence:q.p}))})}};
+const room={presence(p){state=p;return Promise.resolve()},onPeers(fn,onError){const es=new EventSource('events?id='+id);let connected=false;const timer=setTimeout(()=>{if(!connected){es.close();if(onError)onError()}},5000);es.onmessage=e=>{connected=true;clearTimeout(timer);fn({peers:JSON.parse(e.data).map(q=>({sameTab:q.id===id,presence:q.p}))})};es.onerror=()=>{clearTimeout(timer);es.close();if(onError)onError()};return es}};
 setInterval(()=>{if(!state)return;const b=JSON.stringify(state);if(b===sent&&Date.now()-last<1000)return;sent=b;last=Date.now();fetch('state?id='+id,{method:'POST',body:b}).catch(()=>{})},60);
 window.claude={use:async()=>room}})();
 </script>
@@ -367,9 +367,10 @@ $('shop').hidden=true;$('mode').textContent='Mode: Solo';toggles();reset();newRa
  room.onPeers(ch=>{peers=ch.peers;receiveChat();
   sync();
   for(const q of mates()){const s=q.presence,k=String(s.n)+s.c;if(zapped[k]!==undefined&&s.z!==zapped[k]&&s.z&&s.race===race&&L.zap)flipT=Date.now()+3000;zapped[k]=s.z}
- },()=>{room=null;peers=[];$('net').textContent='Solo mode · multiplayer needs server'});
+ },()=>{room=null;peers=[];solo=true;spectating='';$('mode').textContent='Mode: Solo';$('net').textContent='Solo mode · multiplayer needs server';board()});
 })();
 </script></body></html>
+
 
 
 
