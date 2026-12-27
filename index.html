@@ -28,7 +28,7 @@ button[hidden]{display:none}
 #map>b{margin-top:2px;font-size:22px;color:#fff;text-shadow:0 2px 3px #7541a9}
 #map small{font-weight:700;color:#553778;text-align:center}
 #back{margin-bottom:4px}
-#doors{position:relative;width:min(100%,410px);display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:8px 4px}
+#doors{position:relative;width:min(100%,410px);max-height:calc(100vh - 250px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:8px 4px;scrollbar-color:#9b64d8 #ffffff55;scrollbar-width:thin}
 .maptrack{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;overflow:visible}
 .maprow{height:62px;display:flex;align-items:center;justify-content:space-around;gap:4px;position:relative;z-index:1}
 .maprow.reverse{flex-direction:row-reverse}
@@ -38,6 +38,7 @@ button[hidden]{display:none}
 #doors button.stage2{background:linear-gradient(#b7f58b,#53c96a);box-shadow:0 4px 0 #32964b,0 5px 8px #62316a55;color:#fff}
 #doors button.stage3{background:linear-gradient(#c4a6ff,#8458df);box-shadow:0 4px 0 #5634a3,0 5px 8px #62316a55;color:#fff}
 #doors button.ok{filter:saturate(1.12)}
+#doors button.selected{outline:3px solid #fff;outline-offset:3px;box-shadow:0 0 0 6px #ffd23f,0 5px 12px #4c266b88;z-index:3}
 #doors button.current{animation:mapPulse 1.15s ease-in-out infinite;outline:3px solid #fff;outline-offset:2px;z-index:2}
 #doors button:disabled{background:linear-gradient(#c9c6d6,#8f8aa5);box-shadow:0 3px 0 #69647c;opacity:.82;color:#fff;cursor:not-allowed;transform:none;filter:none}
 @keyframes mapPulse{50%{transform:scale(1.09)}}
@@ -198,11 +199,11 @@ for(let n=0;n<55;n++){
 }
 // Every sixth stage gets a patrol spike lane to vary the safe timing.
 for(let i=0;i<LEVELS.length;i+=6){const original=LEVELS[i],idx=i;LEVELS[i]=()=>{const L=original();if(!L.up){if(!L.s)L.s=[];if(!L.s.length){const x=250+(idx%3)*110;L.s.push({x:x+25,at:x-35})}for(const s of L.s){s.move=true;s.range=26+(idx%3)*5;s.speed=.045+(idx%4)*.006}}return L}}
-function floorY(x){const f=L.f.find(q=>x>=q.x&&x<q.x+q.w&&!q.falling);return f?f.y:360}
+function floorY(x){const f=L.f.find(q=>x>=q.x&&x<q.x+q.w&&!q.gone);return f?f.y:360}
 for(const i of[24,49,74,99]){const original=LEVELS[i];LEVELS[i]=()=>{const L=original();L.boss=true;L.move=true;L.rise=true;if(!L.saw)L.saw={x:830,at:145};L.fake=[...(L.fake||[]),390,680];L.hint='Boss level: watch the saw and rising block.';return L}}
 function reset(keepProgress=false){
  L=LEVELS[lvl]();if(!dailyMode&&lvl>=9&&lvl%5===4&&!L.up)L.checkpoint=420;
- let seed=(dailyHash()^(lvl*2654435761))>>>0;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};const shift=()=>(((dailyMode?rand():Math.random())*61)|0)-30;
+ let seed=(lvl*2654435761)>>>0;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};const shift=()=>((rand()*61)|0)-30;
  if(lvl>=20){if(!L.fake)L.fake=[];const extra=lvl%2?560:250;if(!L.fake.some(x=>Math.abs(x-extra)<55))L.fake.push(extra)}
  for(let i=1;i<L.f.length-1;i++){const f=L.f[i];if(f.drop!==undefined){const d=shift();f.x+=d;f.drop+=d;L.f[i-1].w+=d;L.f[i+1].x+=d;L.f[i+1].w-=d}}
  for(const k of L.s||[]){const d=shift();k.x+=d;k.at+=d;if(k.move)k.baseX=k.x}
@@ -228,8 +229,8 @@ function medalRank(time,tries){return tries===0&&time<20?3:tries<=2?2:1}
 function openMap(){
  pause(true);$('menu').hidden=true;$('map').hidden=false;const rows=[];
  for(let start=0;start<LEVELS.length;start+=5){if(start%10===0){const tag=document.createElement('div');tag.className='mapstage';const names=['🍭 Candy Meadow','🍓 Strawberry Hills','🍋 Lemon Lagoon','🍇 Gummy Grove','🍬 Sugar Summit'];tag.textContent=names[Math.floor(start/10)%names.length]+' · Levels '+(start+1)+'–'+Math.min(start+10,LEVELS.length);rows.push(tag)}const row=document.createElement('div');row.className='maprow'+((start/5|0)%2?' reverse':'');for(let j=start;j<Math.min(start+5,LEVELS.length);j++){const i=j,b=document.createElement('button'),open=i<=cleared;b.disabled=!open;b.className='stage'+(Math.floor(i/10)%4)+(i<cleared?' ok':'')+(i===cleared?' current':'');const badge=['','🥉','🥈','🥇'][medals[i]||0];b.textContent=(badge?badge+' ':'')+(i+1);b.setAttribute('aria-label','Level '+(i+1)+(i<cleared?', cleared':open?', ready':' locked'));b.dataset.level=i;b.onclick=()=>{selectedLevel=i;for(const q of doors.querySelectorAll('button.stage'))q.classList.toggle('selected',Number(q.dataset.level)===i);$('startLevel').disabled=false;$('startLevel').textContent='Start level '+(i+1)+' →'};row.append(b)}rows.push(row)}
- const doors=$('doors');doors.replaceChildren(...rows);const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','maptrack');const bounds=doors.getBoundingClientRect(),nodes=[...doors.querySelectorAll('button')].map(b=>{const r=b.getBoundingClientRect();return [r.left-bounds.left+r.width/2,r.top-bounds.top+r.height/2]});svg.setAttribute('viewBox',`0 0 ${Math.max(1,doors.clientWidth)} ${Math.max(1,doors.scrollHeight)}`);let pathData=`M ${nodes[0][0]} ${nodes[0][1]}`;for(let i=1;i<nodes.length;i++){const [x0,y0]=nodes[i-1],[x1,y1]=nodes[i],mid=(y0+y1)/2;pathData+=` C ${x0} ${mid} ${x1} ${mid} ${x1} ${y1}`}const outline=document.createElementNS('http://www.w3.org/2000/svg','path'),trail=document.createElementNS('http://www.w3.org/2000/svg','path');for(const line of[outline,trail]){line.setAttribute('d',pathData);line.setAttribute('fill','none');line.setAttribute('stroke-linecap','round');line.setAttribute('stroke-linejoin','round')}outline.setAttribute('stroke','#ffffffbb');outline.setAttribute('stroke-width','14');trail.setAttribute('stroke','#9b64d8');trail.setAttribute('stroke-width','7');trail.setAttribute('stroke-dasharray','2 9');svg.append(outline,trail);doors.prepend(svg);
- $('prog').textContent=`${cleared} of ${LEVELS.length} levels cleared · ${wallet()} coins. Clear a level to earn 10 coins.`;$('playerTag').textContent=activeUser?'Playing as '+activeUser:'';selectedLevel=Math.min(lastLevel,cleared);for(const b of doors.querySelectorAll('button.stage'))b.classList.toggle('selected',Number(b.dataset.level)===selectedLevel);$('startLevel').disabled=false;$('startLevel').textContent='Start level '+(selectedLevel+1)+' →';
+ const doors=$('doors');doors.replaceChildren(...rows);doors.scrollTop=0;const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','maptrack');const bounds=doors.getBoundingClientRect(),nodes=[...doors.querySelectorAll('button')].map(b=>{const r=b.getBoundingClientRect();return [r.left-bounds.left+r.width/2,r.top-bounds.top+r.height/2]});svg.setAttribute('viewBox',`0 0 ${Math.max(1,doors.clientWidth)} ${Math.max(1,doors.scrollHeight)}`);let pathData=`M ${nodes[0][0]} ${nodes[0][1]}`;for(let i=1;i<nodes.length;i++){const [x0,y0]=nodes[i-1],[x1,y1]=nodes[i],mid=(y0+y1)/2;pathData+=` C ${x0} ${mid} ${x1} ${mid} ${x1} ${y1}`}const outline=document.createElementNS('http://www.w3.org/2000/svg','path'),trail=document.createElementNS('http://www.w3.org/2000/svg','path');for(const line of[outline,trail]){line.setAttribute('d',pathData);line.setAttribute('fill','none');line.setAttribute('stroke-linecap','round');line.setAttribute('stroke-linejoin','round')}outline.setAttribute('stroke','#ffffffbb');outline.setAttribute('stroke-width','14');trail.setAttribute('stroke','#9b64d8');trail.setAttribute('stroke-width','7');trail.setAttribute('stroke-dasharray','2 9');svg.append(outline,trail);doors.prepend(svg);svg.style.height=Math.max(doors.scrollHeight,doors.clientHeight)+'px';
+ $('prog').textContent=`${cleared} of ${LEVELS.length} levels cleared · ${wallet()} coins. Clear a level to earn 10 coins.`;$('playerTag').textContent=activeUser?'Playing as '+activeUser:'';selectedLevel=Math.min(lastLevel,cleared);for(const b of doors.querySelectorAll('button.stage'))b.classList.toggle('selected',Number(b.dataset.level)===selectedLevel);$('startLevel').disabled=false;$('startLevel').textContent='Start level '+(selectedLevel+1)+' →';const current=doors.querySelector('button[data-level=\"'+selectedLevel+'\"]');if(current)doors.scrollTop=Math.max(0,doors.scrollTop+current.getBoundingClientRect().top-doors.getBoundingClientRect().top-doors.clientHeight/2+current.offsetHeight/2);
 }
 const SKINS=[['Classic',0],['Ninja',25,'#23232f'],['Robot',60,'#8fa3b8'],['Wizard',100,'#6b3fd1'],['Alien',150,'#2fa84f'],['King',220,'#c92f3f']];
 const TRAILS=[['No trail',0,'#fff'],['Sparkle',40,'#ffd23f'],['Flame',90,'#ff6347'],['Rainbow',140,'#57e5d0']],JUMPS=[['Classic',0,'#d8c8a8'],['Pop',30,'#ff6fae'],['Sparkle',70,'#ffd23f'],['Candy burst',120,'#3ee6c1']],POSES=[['Classic',0],['Wave',60],['Spin',100],['Flex',160]];
@@ -280,12 +281,9 @@ function step(){
  const wallTouch=!!p.wall;p.wall=false;if(p.dashCooldown>0)p.dashCooldown--;let dir=((keys.ArrowRight||keys.KeyD)?1:0)-((keys.ArrowLeft||keys.KeyA)?1:0);
  if(L.flip&&p.x>L.flip)L.flipped=true;
  if(L.flipped)dir=-dir;if(Date.now()<flipT)dir=-dir;
- if((p.ground||wallTouch)&&(L.downjump?keys.ArrowDown||keys.KeyS:keys.Space||keys.ArrowUp||keys.KeyW)){const wallJump=wallTouch&&!p.ground;p.vy=L.moon?-9:-10.5;p.ground=false;if(wallJump){p.vx=-p.face*5;p.face=-p.face}p.wall=false;sfx('jump');burst(p.x+10,p.y+30,JUMPS[jumpFx][2],8,3)}if(!p.ground&&keys.KeyE&&!p.airDodged){p.vx=(dir||p.face)*8;p.face=dir||p.face;p.vy=Math.min(p.vy,0);p.airDodged=true}if(p.ground)p.airDodged=false;if((keys.ShiftLeft||keys.ShiftRight)&&!p.dashCooldown){p.dashT=7;p.dashCooldown=45;p.face=dir||p.face}
- for(const f of L.f){if(f.drop!==undefined){
-   const triggered=L.run?L.moved&&p.x<460:p.x>f.drop;if(!f.falling&&triggered&&!f.warning){f.warning=20;f.warnX=f.x}
-   if(!f.falling&&f.warning){f.warning--;f.x=f.warnX+Math.sin((20-f.warning)*.7)*3;if(!f.warning)f.falling=true}
-   if(f.falling)f.y+=9}}
- const solids=[...L.f];
+ if((p.ground||wallTouch)&&(L.downjump?keys.ArrowDown||keys.KeyS:keys.Space||keys.ArrowUp||keys.KeyW)){const wallJump=wallTouch&&!p.ground;const lift=9.5+Math.random()*2.5;p.vy=L.moon?-lift*.86:-lift;p.ground=false;if(wallJump){p.vx=-p.face*5;p.face=-p.face}p.wall=false;sfx('jump');burst(p.x+10,p.y+30,JUMPS[jumpFx][2],8,3)}if(!p.ground&&keys.KeyE&&!p.airDodged){p.vx=(dir||p.face)*8;p.face=dir||p.face;p.vy=Math.min(p.vy,0);p.airDodged=true}if(p.ground)p.airDodged=false;if((keys.ShiftLeft||keys.ShiftRight)&&!p.dashCooldown){p.dashT=7;p.dashCooldown=45;p.face=dir||p.face}
+ for(const f of L.f){if(f.drop!==undefined&&!f.gone){const triggered=L.run?L.moved&&p.x<460:p.x>f.drop;if(triggered)f.gone=true}}
+ const solids=L.f.filter(f=>!f.gone);
  if(p.dashT){p.vx=p.face*8;p.dashT--}else p.vx+=(dir*4-p.vx)*(p.ground?(L.ice?.05:.35):.2);if(Math.abs(p.vx)<.1)p.vx=0;if(dir&&!p.dashT)p.face=dir;
  p.x=Math.max(0,Math.min(780,p.x+p.vx));
  for(const s of solids)if(hit(p,s)){p.x=p.vx>0?s.x-p.w:s.x+s.w;p.vx=0;p.wall=true}
@@ -294,12 +292,12 @@ function step(){
  if(p.ground&&!was&&fall>2){sfx('land');burst(p.x+10,p.y+30,'#d8c8a8',6,2)}
  for(const s of L.s||[]){if(s.move){s.t=(s.t||0)+1;s.x=s.baseX+Math.sin(s.t*s.speed)*s.range}if(p.x>s.at)s.up=true;if(s.up&&hit(p,{x:s.x+4,y:(s.y||342)+2,w:32,h:16}))die(s.move?'moving spikes':'spikes')}
  if(L.saw){const w=L.saw;if(p.x>w.at)w.on=true;if(w.on)w.x-=5;if(hit(p,{x:w.x-14,y:328,w:28,h:32}))die('saw')}
- if(L.spring&&p.ground&&p.x>100&&p.x<130){p.vy=-14;p.ground=false;sfx('jump')}
+ if(L.spring&&p.ground&&p.x>100&&p.x<130){p.vy=-(13+Math.random()*3);p.ground=false;sfx('jump')}
  for(const x of L.fake||[])if(hit(p,{x,y:310,w:30,h:50}))die('fake door');
  if(L.bomb&&p.ground&&p.x>L.bombX-15&&p.x<L.bombX+15)die('hidden bomb');
  for(const f of L.f)if(p.ground&&p.x+p.w>f.x&&p.x<f.x+f.w)f.seen=true;
  if((lvl<20&&lvl%3===2)||L.move){L.t=(L.t||0)+1;L.m={x:L.moveX||375,y:L.rise?390-((L.t*3)%340):255+55*Math.sin(L.t/26),w:50,h:50};if(hit(p,L.m))die(L.rise?'rising block':'moving block')}
- if(L.checkpoint&&!checkpointActive&&p.ground&&p.x>=L.checkpoint){checkpointX=L.checkpoint;checkpointActive=true;L.cpActive=true}if(p.y>460)die(L.f.some(f=>f.falling)?'falling floor':'pit');
+ if(L.checkpoint&&!checkpointActive&&p.ground&&p.x>=L.checkpoint){checkpointX=L.checkpoint;checkpointActive=true;L.cpActive=true}if(p.y>460)die(L.f.some(f=>f.gone)?'falling floor':'pit');
  
  const door={x:L.moved?50:730,y:L.doorY||310,w:30,h:50};
  if(L.run&&!L.moved&&p.x>L.run){L.moved=true;return}
@@ -331,7 +329,7 @@ function draw(){
  path('#6d6a8c',[[0,360],[130,190],[260,310],[420,170],[590,320],[700,220],[800,300],[800,360]]);
  path('#3f4a5e',[[0,360],[90,280],[220,350],[350,260],[500,350],[660,280],[800,360]]);
  box(grad(360,90,'#2a1c1c','#050305'),0,360,800,90);
- for(const f of L.f)if(!L.invis||f.seen){stone(f);if(f.warning)box(f.warning%6<3?'#ff5470':'#ffd23f',f.x,f.y,f.w,5)}
+ for(const f of L.f)if(!f.gone&&(!L.invis||f.seen))stone(f)
  if(L.checkpoint){box('#f4d76b',L.checkpoint,302,3,58);path(L.cpActive?'#3fd68a':'#ffd23f',[[L.checkpoint+3,304],[L.checkpoint+22,310],[L.checkpoint+3,318]])}
  if(L.spring)box('#ff5470',100,352,40,8);
  for(const x of L.fake||[]){box('#4b4b52',x-4,306,38,54);box(grad(310,50,'#a8713f','#6b4223'),x,310,30,50);disc('#f4cd5a',x+20,336,2.5)}
